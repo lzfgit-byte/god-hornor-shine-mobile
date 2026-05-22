@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api/ghs_api.dart';
 import '../models.dart';
+import 'marquee_text.dart';
 import 'proxy_image.dart';
 
 class ItemCard extends StatefulWidget {
@@ -11,14 +12,14 @@ class ItemCard extends StatefulWidget {
     required this.item,
     required this.onOpen,
     this.onCollectChanged,
-    this.showRemove = false,
+    this.initialCollected = false,
   });
 
   final GhsApi api;
   final GhsItem item;
   final VoidCallback onOpen;
-  final VoidCallback? onCollectChanged;
-  final bool showRemove;
+  final ValueChanged<bool>? onCollectChanged;
+  final bool initialCollected;
 
   @override
   State<ItemCard> createState() => _ItemCardState();
@@ -30,6 +31,7 @@ class _ItemCardState extends State<ItemCard> {
   @override
   void initState() {
     super.initState();
+    _collected = widget.initialCollected;
     _loadCollect();
   }
 
@@ -49,18 +51,29 @@ class _ItemCardState extends State<ItemCard> {
   }
 
   Future<void> _toggleCollect() async {
-    if (widget.showRemove || _collected) {
-      await widget.api.cancelCollect(widget.item);
-    } else {
-      await widget.api.saveCollect(widget.item);
+    final nextValue = !_collected;
+    setState(() => _collected = nextValue);
+
+    try {
+      if (nextValue) {
+        await widget.api.saveCollect(widget.item);
+      } else {
+        await widget.api.cancelCollect(widget.item);
+      }
+      widget.onCollectChanged?.call(nextValue);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _collected = !nextValue);
+      }
     }
-    await _loadCollect();
-    widget.onCollectChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    final tags = widget.item.tags;
+    final tags = widget.item.tags
+        .where((tag) => tag.title.trim().isNotEmpty)
+        .take(4)
+        .toList();
     return Card(
       margin: const EdgeInsets.all(5),
       elevation: 1,
@@ -87,26 +100,18 @@ class _ItemCardState extends State<ItemCard> {
                       fit: BoxFit.contain,
                     ),
                   ),
-                  Positioned(
-                    right: 4,
-                    top: 4,
-                    child: Wrap(
-                      spacing: 4,
-                      children: [
-                        if (tags.isEmpty && widget.item.type != 'video')
-                          const SizedBox.shrink(),
-                        ...tags.map((tag) => _TagBadge(label: tag.title)),
-                      ],
-                    ),
-                  ),
-                  if (widget.showRemove)
+                  if (tags.isNotEmpty)
                     Positioned(
-                      right: 2,
-                      top: 2,
-                      child: IconButton.filledTonal(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: _toggleCollect,
-                        icon: const Icon(Icons.close, size: 16),
+                      left: 4,
+                      right: 4,
+                      top: 4,
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        alignment: WrapAlignment.start,
+                        children: tags
+                            .map((tag) => _TagBadge(label: tag.title))
+                            .toList(),
                       ),
                     ),
                 ],
@@ -119,10 +124,8 @@ class _ItemCardState extends State<ItemCard> {
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.only(left: 6),
-                      child: Text(
-                        widget.item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: MarqueeText(
+                        text: widget.item.title,
                         style: const TextStyle(fontSize: 11),
                       ),
                     ),
@@ -153,17 +156,23 @@ class _TagBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (label.isEmpty) return const SizedBox.shrink();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(3),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        child: Text(
-          label,
-          style: const TextStyle(color: Colors.white, fontSize: 10),
+    final text = label.trim();
+    if (text.isEmpty) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 78),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 10),
+          ),
         ),
       ),
     );

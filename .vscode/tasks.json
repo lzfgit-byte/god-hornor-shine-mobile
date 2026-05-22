@@ -1,0 +1,19 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "flutter build apk arm64",
+            "type": "shell",
+            "command": "flutter",
+            "args": [
+                "build",
+                "apk",
+                "--release",
+                "--target-platform",
+                "android-arm64"
+            ],
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}
