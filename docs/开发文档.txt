@@ -1,0 +1,105 @@
+下方开发的原型，可以访问http://192.168.31.154:4000/index#/确认。提供的接口都是真实可访问的。原型对应的h5代码，存放在目录D:\projects\god-honor-shine\packages\h5
+文中提到的类似于(图片 1)都是在该文档同级目录(图片/1.png)。(图片 2 ，图片 3 等都是如此)
+
+概述：数据流转是这样的，先从[get http://192.168.31.154:4000/listAllWebConfigs]拿到所有的菜单配置。切换菜单时，根据以下接口获取页面数据
+http://192.168.31.154:4000/getPage?webKey=hentaiWord。
+
+这是一个可以看图片与食品的手机网站或是app。首页的内容元素与收藏历史里的内容元素是同一个组件，具有悬浮tag展示是视频还是图片(没有Video标签的，都当图片处理)。视频有可能是mp4或是m3u8。图片是个图片组，所以要有浏览多图片的能力。
+图片浏览器样式（图片1）视频浏览样式（图片2）
+
+
+1、	首页标签样式，在首页等点击内容元素后，掉下方接口拿详细内容信息
+curl 'http://192.168.31.154:4000/getDetailPage?item\[jumpUrl\]=https:%2F%2Fthehentaiworld.com%2Fhentai-images%2Fzenin-mai-fuzzlogik-jujutsu-kaisen%2F&item\[title\]=Zenin+Mai+%E2%80%93+Fuzzlogik+%E2%80%93+Jujutsu+Kaisen&item\[coverImg\]=https:%2F%2Fthehentaiworld.com%2Fwp-content%2Fuploads%2F2026%2F05%2FZenin-Mai-Fuzzlogik-Jujutsu-Kaisen-Hentai-220x147.jpeg&item\[type\]=image&item\[renderType\]=normal' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+
+元素拿到视频元素后掉一下接口对视频的地址进行代理，防止访问不通，curl 'http://192.168.31.154:4000/videoProxy?url=https%3A%2F%2Fthehentaiworld.com%2Fwp-content%2Fuploads%2F2026%2F05%2FDana-Scully-sleeping9to5-X-Files-Animated-Hentai-3D-CGI-Video.mp4' \
+  -H 'Accept: */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Range: bytes=0-' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+
+首页是下边这样的：
+（图片3）（图片4）（图片5）
+从左到右第一张图片的数据来源是一下接口：
+curl 'http://192.168.31.154:4000/getPage?webKey=hentaiWord' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+第二张，第三张图片的数据来源是一下接口
+curl 'http://192.168.31.154:4000/listAllWebConfigs' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+下边那张图片是该接口返回值与页面的关系
+（图片 6）
+首页星号是是否收藏的标志：判断的接口是
+curl 'http://192.168.31.154:4000/isCollect?item\[jumpUrl\]=https:%2F%2Fthehentaiworld.com%2Fvideos%2Fjuno-nokeb-overwatch%2F&item\[title\]=Juno+%E2%80%93+Nokeb+%E2%80%93+Overwatch&item\[coverImg\]=https:%2F%2Fthehentaiworld.com%2Fwp-content%2Fuploads%2F2026%2F05%2FJuno-Nokeb-Overwatch-Animated-Hentai-3D-CGI-Video_thumb1-220x147.jpg&item\[type\]=video&item\[renderType\]=normal&item\[tags\]\[0\]\[title\]=Video' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+参数你需要根据item里的元素值，动态替换。
+下边是获取图片的接口。在程序中拿到图片url后，调用下边的接口获取图片base64数据
+curl 'http://192.168.31.154:4000/getImage?url=https:%2F%2Fthehentaiworld.com%2Fwp-content%2Fuploads%2F2026%2F05%2FJuno-Nokeb-Overwatch-Animated-Hentai-3D-CGI-Video_thumb1-220x147.jpg' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+
+2、下边是点击收藏后的效果图。
+（图片7）
+上的数据接口是来自
+curl 'http://192.168.31.154:4000/listCollect?webKey=hentaiWord' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+3、下边是点击历史的效果图
+（图片8）
+数据接口地址是
+curl 'http://192.168.31.154:4000/listHistory' \
+  -H 'Accept: application/json, text/plain, */*' \
+  -H 'Accept-Language: zh-CN,zh;q=0.9,en;q=0.8,zh-TW;q=0.7' \
+  -H 'Cache-Control: no-cache' \
+  -H 'Connection: keep-alive' \
+  -H 'Pragma: no-cache' \
+  -H 'Referer: http://192.168.31.154:4000/index' \
+  -H 'User-Agent: Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' \
+  --insecure
+4、下边是标签点击后的效果图
+（图片 9）
+这是数据来源,getPage接口返回的tags.（图片 10）
