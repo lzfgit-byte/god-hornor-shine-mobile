@@ -1026,7 +1026,14 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   Future<void> _openImageInBrowser(String url) async {
     final uri = Uri.tryParse(url);
-    if (uri == null) return;
+    if (uri == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('图片地址无效')));
+      }
+      return;
+    }
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened && mounted) {
       ScaffoldMessenger.of(
@@ -1688,15 +1695,24 @@ class _ComicPageImage extends StatelessWidget {
         onOpenInBrowser: onOpenInBrowser,
       );
     }
-    return _ComicImageLoading(active: loading, onReload: onReload);
+    return _ComicImageLoading(
+      active: loading,
+      onReload: onReload,
+      onOpenInBrowser: onOpenInBrowser,
+    );
   }
 }
 
 class _ComicImageLoading extends StatelessWidget {
-  const _ComicImageLoading({required this.active, required this.onReload});
+  const _ComicImageLoading({
+    required this.active,
+    required this.onReload,
+    required this.onOpenInBrowser,
+  });
 
   final bool active;
   final VoidCallback onReload;
+  final VoidCallback onOpenInBrowser;
 
   @override
   Widget build(BuildContext context) {
@@ -1721,6 +1737,7 @@ class _ComicImageLoading extends StatelessWidget {
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: onReload,
+                      onLongPress: onOpenInBrowser,
                       icon: const Icon(Icons.download_outlined),
                       label: const Text('加载图片'),
                     ),
