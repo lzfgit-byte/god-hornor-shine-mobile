@@ -607,9 +607,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   double _cardAspectRatio({required bool twoColumn}) {
     final config = _config;
-    if (config == null) return twoColumn ? 0.78 : 1.32;
-    final imageRatio = config.pixelWidth / config.pixelHeight;
-    return imageRatio / (twoColumn ? 1.24 : 0.9);
+    final imageRatio = config == null
+        ? 220 / 147
+        : config.pixelWidth / config.pixelHeight;
+    if (twoColumn) return imageRatio / 1.24;
+    return imageRatio / 1.08;
   }
 
   void _showMenu() {
