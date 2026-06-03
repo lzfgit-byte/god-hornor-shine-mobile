@@ -52,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   bool _loading = true;
   bool _loadingNextPage = false;
+  bool _twoColumnLayout = false;
   int? _requestCountdown;
   bool _requestTimedOut = false;
   String _requestMessage = '正在加载';
@@ -477,6 +478,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   onSearch: _search,
                   onMenu: _showMenu,
                   onPagination: _showPagination,
+                  showLayoutToggle: _tab != 3,
+                  twoColumnLayout: _twoColumnLayout,
+                  onToggleLayout: _toggleLayout,
                 ),
                 Expanded(child: _buildBody()),
               ],
@@ -526,6 +530,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _toggleLayout() {
+    setState(() => _twoColumnLayout = !_twoColumnLayout);
+  }
+
   Widget _buildBody() {
     if (_error != null && _page.items.isEmpty && _secondaryItems.isEmpty) {
       return Center(
@@ -565,10 +573,10 @@ class _HomeScreenState extends State<HomeScreen> {
       controller: _scrollController,
       padding: const EdgeInsets.fromLTRB(5, 4, 5, 72),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 2,
-        crossAxisSpacing: 2,
-        childAspectRatio: _cardAspectRatio(),
+        crossAxisCount: _twoColumnLayout ? 2 : 1,
+        mainAxisSpacing: _twoColumnLayout ? 2 : 8,
+        crossAxisSpacing: _twoColumnLayout ? 2 : 0,
+        childAspectRatio: _cardAspectRatio(twoColumn: _twoColumnLayout),
       ),
       itemCount: items.length + (_loadingNextPage && _tab == 0 ? 1 : 0),
       itemBuilder: (context, index) {
@@ -597,11 +605,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  double _cardAspectRatio() {
+  double _cardAspectRatio({required bool twoColumn}) {
     final config = _config;
-    if (config == null) return 0.78;
+    if (config == null) return twoColumn ? 0.78 : 1.32;
     final imageRatio = config.pixelWidth / config.pixelHeight;
-    return imageRatio / 1.24;
+    return imageRatio / (twoColumn ? 1.24 : 0.9);
   }
 
   void _showMenu() {
@@ -1195,6 +1203,9 @@ class _TopBar extends StatelessWidget {
     required this.onSearch,
     required this.onMenu,
     required this.onPagination,
+    required this.showLayoutToggle,
+    required this.twoColumnLayout,
+    required this.onToggleLayout,
   });
 
   final GhsApi api;
@@ -1206,6 +1217,9 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback onMenu;
   final VoidCallback onPagination;
+  final bool showLayoutToggle;
+  final bool twoColumnLayout;
+  final VoidCallback onToggleLayout;
 
   @override
   Widget build(BuildContext context) {
@@ -1250,6 +1264,18 @@ class _TopBar extends StatelessWidget {
             iconUrl: menuIconUrl,
             onPressed: onMenu,
           ),
+          if (showLayoutToggle)
+            IconButton(
+              tooltip: twoColumnLayout ? '切换单列' : '切换双列',
+              visualDensity: VisualDensity.compact,
+              onPressed: onToggleLayout,
+              icon: Icon(
+                twoColumnLayout
+                    ? Icons.view_stream_outlined
+                    : Icons.grid_view_outlined,
+                size: 20,
+              ),
+            ),
           _TopBarButton(label: paginationLabel, onPressed: onPagination),
         ],
       ),
