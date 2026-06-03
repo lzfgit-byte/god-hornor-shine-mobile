@@ -38,7 +38,9 @@ class HlsPlayer extends StatefulWidget {
 
 class _HlsPlayerState extends State<HlsPlayer> {
   VideoPlayerController? _controller;
+  VideoPlayerController? _openingController;
   bool _reportedError = false;
+  int _loadSeq = 0;
 
   @override
   void initState() {
@@ -58,6 +60,14 @@ class _HlsPlayerState extends State<HlsPlayer> {
 
   @override
   void dispose() {
+    _loadSeq++;
+    final openingController = _openingController;
+    _openingController = null;
+    openingController?.removeListener(_handleControllerChanged);
+    if (openingController != null) {
+      unawaited(openingController.pause());
+      unawaited(openingController.dispose());
+    }
     final controller = _controller;
     _controller = null;
     controller?.removeListener(_handleControllerChanged);
@@ -69,14 +79,22 @@ class _HlsPlayerState extends State<HlsPlayer> {
   }
 
   Future<void> _load() async {
+    final loadSeq = ++_loadSeq;
     final previous = _controller;
     _controller = null;
     previous?.removeListener(_handleControllerChanged);
+    final openingController = _openingController;
+    _openingController = null;
+    openingController?.removeListener(_handleControllerChanged);
+    if (openingController != null && openingController != previous) {
+      await openingController.pause();
+      await openingController.dispose();
+    }
     if (previous != null) {
       await previous.pause();
       await previous.dispose();
     }
-    if (!mounted) return;
+    if (!mounted || loadSeq != _loadSeq) return;
 
     setState(() {
       _controller = null;
@@ -88,18 +106,40 @@ class _HlsPlayerState extends State<HlsPlayer> {
       formatHint: VideoFormat.hls,
       httpHeaders: const {'Accept': 'application/vnd.apple.mpegurl,*/*'},
     )..addListener(_handleControllerChanged);
+    _openingController = controller;
 
     try {
       await controller.initialize();
+      if (!mounted || loadSeq != _loadSeq) {
+        await _disposeStaleController(controller);
+        return;
+      }
       await controller.setPlaybackSpeed(widget.playbackSpeed);
+      if (!mounted || loadSeq != _loadSeq) {
+        await _disposeStaleController(controller);
+        return;
+      }
       await controller.play();
       await WakelockPlus.enable();
-      if (mounted) setState(() => _controller = controller);
+      if (mounted && loadSeq == _loadSeq) {
+        if (_openingController == controller) _openingController = null;
+        setState(() => _controller = controller);
+      } else {
+        await _disposeStaleController(controller);
+      }
     } catch (error) {
-      controller.removeListener(_handleControllerChanged);
-      await controller.dispose();
-      _reportError(error);
+      await _disposeStaleController(controller);
+      if (mounted && loadSeq == _loadSeq) {
+        _reportError(error);
+      }
     }
+  }
+
+  Future<void> _disposeStaleController(VideoPlayerController controller) async {
+    if (_openingController == controller) _openingController = null;
+    controller.removeListener(_handleControllerChanged);
+    await controller.pause();
+    await controller.dispose();
   }
 
   void _handleControllerChanged() {

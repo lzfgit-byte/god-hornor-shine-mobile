@@ -50,6 +50,7 @@ class VideoScreen extends StatefulWidget {
 class _VideoScreenState extends State<VideoScreen> {
   final _progressStore = const VideoProgressStore();
   VideoPlayerController? _controller;
+  VideoPlayerController? _openingController;
   late List<DetailItem> _details;
   late String _title;
   late DetailItem _active;
@@ -90,12 +91,21 @@ class _VideoScreenState extends State<VideoScreen> {
 
   @override
   void dispose() {
+    _playerReloadSeq++;
+    _seriesLoadSeq++;
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     WakelockPlus.disable();
     _progressSaveTimer?.cancel();
     _resumePromptTimer?.cancel();
     _saveCurrentProgress();
+    final openingController = _openingController;
+    _openingController = null;
+    openingController?.removeListener(_handleControllerChanged);
+    if (openingController != null) {
+      unawaited(openingController.pause());
+      unawaited(openingController.dispose());
+    }
     final controller = _controller;
     _controller = null;
     controller?.removeListener(_handleControllerChanged);
@@ -147,10 +157,18 @@ class _VideoScreenState extends State<VideoScreen> {
     final previous = _controller;
     _controller = null;
     previous?.removeListener(_handleControllerChanged);
+    final openingController = _openingController;
+    _openingController = null;
+    openingController?.removeListener(_handleControllerChanged);
+    if (openingController != null && openingController != previous) {
+      await openingController.pause();
+      await openingController.dispose();
+    }
     if (previous != null) {
       await previous.pause();
       await previous.dispose();
     }
+    if (!mounted || reloadSeq != _playerReloadSeq) return;
     setState(() {
       _active = item;
       _controller = null;
@@ -159,6 +177,7 @@ class _VideoScreenState extends State<VideoScreen> {
     });
     if (item.url.isEmpty) return;
     _pendingResumeProgress = await _progressStore.read(item.url);
+    if (!mounted || reloadSeq != _playerReloadSeq) return;
     if (item.type == 'm3u8' || item.url.toLowerCase().contains('.m3u8')) {
       _maybeShowResumePrompt();
       return;
@@ -167,12 +186,22 @@ class _VideoScreenState extends State<VideoScreen> {
     final controller = VideoPlayerController.networkUrl(
       Uri.parse(widget.api.videoProxy(item.url)),
     )..addListener(_handleControllerChanged);
+    _openingController = controller;
     try {
       await controller.initialize();
+      if (!mounted || reloadSeq != _playerReloadSeq) {
+        await _disposeStaleController(controller);
+        return;
+      }
       await controller.setPlaybackSpeed(_playbackSpeed);
+      if (!mounted || reloadSeq != _playerReloadSeq) {
+        await _disposeStaleController(controller);
+        return;
+      }
       await controller.play();
       await WakelockPlus.enable();
       if (mounted && reloadSeq == _playerReloadSeq) {
+        if (_openingController == controller) _openingController = null;
         setState(() => _controller = controller);
         _maybeShowResumePrompt();
         _startProgressSaving();
@@ -181,10 +210,18 @@ class _VideoScreenState extends State<VideoScreen> {
         await controller.dispose();
       }
     } catch (error) {
-      controller.removeListener(_handleControllerChanged);
-      await controller.dispose();
-      _handlePlaybackError(error);
+      await _disposeStaleController(controller);
+      if (mounted && reloadSeq == _playerReloadSeq) {
+        _handlePlaybackError(error);
+      }
     }
+  }
+
+  Future<void> _disposeStaleController(VideoPlayerController controller) async {
+    if (_openingController == controller) _openingController = null;
+    controller.removeListener(_handleControllerChanged);
+    await controller.pause();
+    await controller.dispose();
   }
 
   void _saveCurrentProgress() {
@@ -208,13 +245,14 @@ class _VideoScreenState extends State<VideoScreen> {
     );
   }
 
-  void _handleHlsProgress(Duration position, Duration duration) {
+  void _handleHlsProgress(
+    Duration position,
+    Duration duration, {
+    required String url,
+  }) {
+    if (url != _active.url) return;
     unawaited(
-      _progressStore.save(
-        url: _active.url,
-        position: position,
-        duration: duration,
-      ),
+      _progressStore.save(url: url, position: position, duration: duration),
     );
   }
 
@@ -412,10 +450,14 @@ class _VideoScreenState extends State<VideoScreen> {
   void _handleControllerChanged() {
     final controller = _controller;
     if (controller == null || !controller.value.hasError) return;
-    _handlePlaybackError(controller.value.errorDescription ?? '视频播放失败');
+    _handlePlaybackError(
+      controller.value.errorDescription ?? '视频播放失败',
+      reloadSeq: _playerReloadSeq,
+    );
   }
 
-  void _handlePlaybackError(Object error) {
+  void _handlePlaybackError(Object error, {int? reloadSeq}) {
+    if (reloadSeq != null && reloadSeq != _playerReloadSeq) return;
     if (!mounted || _leavingAfterError) return;
     _leavingAfterError = true;
     ScaffoldMessenger.of(
@@ -532,14 +574,17 @@ class _VideoScreenState extends State<VideoScreen> {
             proxyUrl: widget.api.videoProxy(_active.url),
             isFullscreen: _fullscreen,
             onFullscreen: _toggleFullscreen,
-            onError: _handlePlaybackError,
+            onError: (error) =>
+                _handlePlaybackError(error, reloadSeq: _playerReloadSeq),
             playbackSpeed: _playbackSpeed,
             onPlaybackSpeedChanged: (value) {
               setState(() => _playbackSpeed = value);
             },
             resumePosition: _pendingResumeProgress?.position,
             resumeRequestId: _hlsResumeRequestId,
-            onProgressChanged: _handleHlsProgress,
+            onProgressChanged: (position, duration) {
+              _handleHlsProgress(position, duration, url: _active.url);
+            },
           ),
           _ResumeProgressPrompt(
             visible: _resumePromptVisible,
